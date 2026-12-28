@@ -1,56 +1,128 @@
 # Aerial Queue
 
-Keep a week of Apple’s Aerial wallpapers on your Mac and download the next video as the queue advances. Choose how many videos to keep. macOS handles the shuffle, playback and lock screen transitions. Aerial Queue never writes to wallpaper preferences or the shuffle database.
+**Enjoy Apple's Aerial wallpapers without letting them fill up your disk.**
 
-Built with SwiftUI for **macOS Tahoe**. [Build and install](#build-and-install) from source.
+Aerial Queue is a small menu bar app for **macOS Tahoe** that keeps just the next few Aerial videos downloaded on your Mac. When macOS moves on to the next wallpaper, Aerial Queue downloads what's coming up and (if you want) clears out the ones you're done with.
 
-## First use
+## Why does this exist?
 
-1. In Wallpaper, use Shuffle All Aerials on all Spaces and displays, with the linked Automatic screen saver. This build recognizes Every 12 Hours and Continuously.
-2. Open Aerial Queue. The count includes the current movie when downloadable. The built-in Tahoe Day costs no download slot. For a 12-hour schedule, choose **1 day** (2 videos) or **1 week** (14 videos, recommended). The suggestion follows the shuffle setting and leaves your saved count alone. Continuous shuffle offers fixed counts because the time between changes varies. Use the stepper for a custom number or right-click **Videos to keep** and choose **Keep All** for the full catalog.
-3. If needed, choose **Download missing**. The app requests only missing movies from Apple's catalog. A failed download leaves the old selection in place.
-4. Choose a **Removal method**. **Move to Trash** is the default and keeps files recoverable until removed in Finder. **Delete permanently** skips Trash and cannot be undone. Future shuffles may download those movies again. Changing the method alone leaves videos untouched.
-5. Turn on **Maintain automatically** and confirm once. Aerial Queue fills the queue immediately, then removes every eligible downloaded Aerial outside it using the selected method. This includes videos already on the Mac. The same rule applies on future checks. If the queue is incomplete, cleanup waits. Changing the count or removal method turns automatic maintenance off. If an earlier version only had permission to remove past queue members, the app asks once for the expanded permission before resuming.
-6. For a one-time cleanup in manual mode, use the button below the picker. The count, size and final action appear below the queue. Choose **Cancel** or press Escape to leave the videos in place. This button appears only in manual mode with a full queue and extras to remove.
+macOS can shuffle through Apple's Aerial wallpapers: slow, beautiful drone footage of cities, coastlines and landscapes that plays on your desktop and lock screen. Each video is a large download, and macOS keeps every one it has fetched. Over time that cache quietly grows to many gigabytes.
 
-Closing the window leaves a mountain icon in the menu bar. Quit there to stop. No login item or scheduled job is installed. Stopping midway leaves completed changes in place.
+Aerial Queue gives you a simple rule: **keep the next _N_ videos, and nothing else.** For example, if your wallpaper changes every 12 hours, keeping 14 videos gives you a full week of Aerials ready to go, even offline, without hoarding the whole catalog.
 
-Trash still uses disk space. The app never empties Trash or removes files previously moved there. Sizes are decimal file sizes, and actual disk savings may differ.
+## What it does (and doesn't do)
 
-## When the app checks
+**It does:**
 
-The app reads the current queue on launch. While running, it listens for changes to macOS’s shuffle database, its write-ahead log and the Wallpaper settings file. It waits three seconds for related writes to settle before checking. In manual mode this only updates the preview. In automatic mode it requests a video from Apple only when it is missing.
+- Read the shuffle order macOS has already picked, so it knows which videos are coming up next.
+- Download upcoming videos ahead of time, straight from Apple's own catalog.
+- Optionally remove downloaded Aerials that aren't in your queue, either by moving them to the Trash or deleting them outright.
+- Sit quietly in your menu bar (look for the ⛰ mountain icon) and react when the wallpaper changes.
 
-- **Every 12 Hours** schedules a backup check just after the next 12-hour boundary, based on the more recent of the active shuffle record and the last time you set the wallpaper. macOS can reuse an old record after you change intervals. This is an estimate. Only the verified active movie and native order determine the queue.
-- **Continuously** has no fixed interval, so the backup check runs after 15 minutes without a refresh.
-- An overdue timer runs after wake. A failed check retries after 15 seconds, then 2 minutes, 15 minutes and finally once an hour until recovery. Changes to the native shuffle can trigger an earlier check. The automatic maintenance prompt defers checks until dismissed. A fresh check dismisses any pending one-time cleanup confirmation.
+**It doesn't:**
 
-Open the mountain menu to see the next scheduled check. Refresh updates the preview in manual mode and runs a sync in automatic mode.
+- Change your wallpaper, the shuffle order, or any wallpaper settings. macOS stays fully in charge of what plays and when.
+- Install a background service or login item. When you quit the app, it stops completely.
+- Delete anything until you explicitly turn that on.
 
-## Limitations
+## Getting started
 
-The app reads undocumented local files in the user Library. It matches the movie open in WallpaperAerials with a single record in ShuffleOrder.db, checks the catalog and settings, then checks again before each removal. The file cache is in `~/Library/Application Support/com.apple.wallpaper/aerials/videos`. Existing nonempty regular files are counted by ID. Newly downloaded movies must match the expected byte count and have a playable video track. Downloads never overwrite existing files.
+### 1. Set up your wallpaper
 
-A macOS update, access denial, multiple active movies or a transition can prevent verification. If the app pauses, wait for a stable desktop and refresh. Near the end of a shuffle the next order is unknown. Cleanup waits for enough known entries. macOS can download movies independently, so the count is a target. Keep more videos or use Keep All before traveling offline. No service runs while the app is quit or the Mac is asleep.
+Open **System Settings → Wallpaper** and choose:
 
-## Build and install
+- **Shuffle All Aerials**, applied to all Spaces and all displays
+- The matching **Automatic** screen saver
+- A shuffle interval of **Every 12 Hours** or **Continuously** (these are the two the app currently understands)
 
-Requires Swift 6 and Apple’s Command Line Tools. There are no external dependencies.
+### 2. Pick how many videos to keep
+
+Open Aerial Queue and set **Videos to keep**.
+
+- On a 12-hour shuffle, the app suggests **1 day** (2 videos) or **1 week** (14 videos, recommended).
+- On a continuous shuffle there's no fixed timing, so you just pick a number.
+- Use the stepper for a custom amount, or right-click **Videos to keep** and choose **Keep All** if you want the entire catalog.
+
+The count includes the video that's playing right now. The built-in Tahoe Day wallpaper ships with macOS, so it doesn't use up a slot.
+
+### 3. Download what's missing
+
+If some upcoming videos aren't on your Mac yet, click **Download missing**. Only the missing ones are fetched. If a download fails, nothing else changes.
+
+### 4. Choose how to clean up
+
+Pick a **Removal method**:
+
+- **Move to Trash** (default): safe and reversible until you empty the Trash yourself.
+- **Delete permanently**: frees space immediately, but can't be undone.
+
+Either way, macOS may download a removed video again later if it comes back around in the shuffle. Just changing this setting doesn't touch any files.
+
+### 5. Choose manual or automatic
+
+**Manual mode** (the default) only shows you what's going on. When your queue is full and there are extra videos on disk, a button appears to move or delete them once. You'll see the count and size first, and can cancel with **Cancel** or Escape.
+
+**Maintain automatically** keeps things tidy for you. After you confirm, Aerial Queue fills the queue and then removes **every** downloaded Aerial outside of it, including ones that were already on your Mac before you installed the app. It repeats this each time the wallpaper moves on. A few safety rails:
+
+- Cleanup waits until the queue is fully downloaded.
+- Changing the video count or removal method turns automatic mode back off, so you always re-confirm.
+
+### That's it
+
+Close the window and the app keeps running from the ⛰ menu bar icon. From there you can see when the next check is scheduled, refresh, reopen the window, or quit.
+
+## A note on disk space
+
+- Files moved to the Trash **still take up space** until you empty it. Aerial Queue never empties the Trash for you.
+- Sizes shown are decimal (1 GB = 1,000,000,000 bytes), so your actual savings may look a little different in Finder.
+
+## How it decides when to check
+
+You don't need to know any of this to use the app, but here's what happens behind the scenes:
+
+- **On launch**, it reads the current queue.
+- **While running**, it watches the files macOS uses to track the wallpaper shuffle. When they change, it waits a few seconds for things to settle, then checks again.
+- **As a backup**, it also schedules its own checks: just after the next 12-hour change on a 12-hour shuffle, or after 15 minutes without any activity on a continuous shuffle.
+- **After sleep**, any overdue check runs when your Mac wakes.
+- **If a check fails**, it retries after 15 seconds, then 2 minutes, 15 minutes, and then hourly until it works.
+
+In manual mode a check only updates what you see. In automatic mode it may also download or remove videos.
+
+## Things to know
+
+- **It relies on undocumented macOS files.** Apple doesn't provide an official way to read the Aerial shuffle order, so a future macOS update could break the app. If anything looks unexpected (an update, denied permissions, multiple Aerials playing, or a wallpaper mid-transition), Aerial Queue pauses rather than guessing. Wait for the desktop to settle and click **Refresh**.
+- **It double-checks before removing anything.** Before each removal it confirms again which video is playing and where it sits in the shuffle.
+- **Downloads are verified.** New videos must match the expected file size and contain a playable video, and existing files are never overwritten.
+- **The count is a target, not a guarantee.** macOS can download Aerials on its own, and near the end of a shuffle the next order isn't known yet, so cleanup waits until it is.
+- **It only works while it's running.** Nothing happens while the app is quit or your Mac is asleep. If you're about to go offline for a while, keep more videos or use **Keep All** first.
+
+Videos live in `~/Library/Application Support/com.apple.wallpaper/aerials/videos` if you want to look for yourself.
+
+## Install from source
+
+There's no prebuilt download yet, so you'll build it yourself. You'll need **macOS Tahoe**, **Swift 6**, and Apple's **Command Line Tools**. There are no other dependencies.
 
 ```sh
 git clone https://github.com/jer-k/aerial-queue.git
 cd aerial-queue
-./test.sh
-./build.sh
+./test.sh    # optional: run the tests
+./build.sh   # builds .build/Aerial Queue.app
 ```
 
-The tests cover timing, file notifications, permanent deletion and simulated Trash using only generated temporary files. The build produces a locally ad-hoc signed `.build/Aerial Queue.app` for this Mac. Copy the app to `~/Applications` and open it. If macOS asks for access to other apps’ data, Aerial Queue uses it to read the native wallpaper shuffle order.
+Copy `.build/Aerial Queue.app` into `~/Applications` and open it. The app is signed only for your own Mac. If macOS asks whether Aerial Queue can access data from other apps, allow it: that's how it reads the wallpaper shuffle order.
 
-The installed app also supports a command-line preview and optional downloads. There is no command-line cleanup action.
+The tests only use temporary files they create themselves, so they never touch your real wallpapers.
+
+## Command line (optional)
+
+The app also includes a command-line tool for previewing your queue and downloading videos. It can't remove anything.
 
 ```sh
 binary="$HOME/Applications/Aerial Queue.app/Contents/MacOS/aerial-queue"
-"$binary" --self-test
-"$binary" --count 14
-"$binary" --count 14 --download
+
+"$binary" --count 14              # preview the next 14 videos
+"$binary" --count 14 --download   # ...and download any that are missing
+"$binary" --self-test             # run built-in checks
 ```
+
+If you leave out `--count`, it uses the `AERIAL_COUNT` environment variable, or 14.
