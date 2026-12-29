@@ -2,7 +2,24 @@ import SwiftUI
 import AVFoundation
 
 struct AerialQueueApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene { QueueScenes(delegate: delegate) }
+}
+
+private struct QueueScenes: Scene {
+    @ObservedObject var delegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var model = Model()
+    @StateObject private var login = LoginItem()
+    @AppStorage("showMenuBar") private var showMenuBar = true
+    @AppStorage("showDock") private var showDock = false
+    @State private var showingSettings = false
+
+    private func showDashboard() {
+        openWindow(id: "queue")
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     var body: some Scene {
         Window("Aerial Queue", id: "queue") {
@@ -11,32 +28,83 @@ struct AerialQueueApp: App {
                 .toolbar {
                     ToolbarItem {
                         Button("Refresh", systemImage: "arrow.clockwise") { model.run(.refresh) }
-                            .keyboardShortcut("r").disabled(model.busy)
+                            .keyboardShortcut("r").disabled(model.busy || model.confirmAuto)
+                    }
+                    ToolbarItem {
+                        Button("Settings", systemImage: "gearshape") { showingSettings.toggle() }
+                            .popover(isPresented: $showingSettings) {
+                                AppSettings(login: login, showMenuBar: $showMenuBar, showDock: $showDock)
+                            }
                     }
                 }
         }
         .defaultSize(width: 840, height: 624)
-        MenuBarExtra("Aerial Queue", systemImage: "mountain.2") {
-            QueueMenu(model: model)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .onChange(of: showDock, initial: true) {
+            let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
+            if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+        }
+        .onChange(of: delegate.dashboardRequest, initial: true) {
+            if delegate.dashboardRequest > 0 { showDashboard() }
+        }
+        .onChange(of: delegate.settingsReturn) {
+            login.refresh()
+            model.returnedFromSettings()
+        }
+
+        MenuBarExtra(isInserted: Binding(
+            get: { showMenuBar || model.needsAttention },
+            // SwiftUI writes back automatic insertions too. Only a user
+            // removing the item should change the saved preference here.
+            set: { inserted in if !inserted && showMenuBar { showMenuBar = false } }
+        )) {
+            QueueMenu(model: model, login: login, showDashboard: showDashboard)
+        } label: {
+            Label("Aerial Queue", systemImage: model.menuSymbol)
         }
     }
 }
 
 struct QueueMenu: View {
     @ObservedObject var model: Model
-    @Environment(\.openWindow) var openWindow
+    @ObservedObject var login: LoginItem
+    let showDashboard: () -> Void
+
     var body: some View {
         if let s = model.state {
             Text(s.label(s.shuffle.current))
-            Text("\(s.plan.movies.count - s.plan.missing.count) of \(model.count) ready • \(s.frequency)")
+            Text("\(s.plan.movies.count - s.plan.missing.count) of \(s.count) ready · \(s.frequency)")
+            Text("\(gb(s.total)) on disk · \(gb(s.outside)) outside queue")
         }
-        Text(model.progress ?? model.problem ?? (model.automatic ? "Automatic maintenance on" : "Manual mode"))
+        if model.confirmAuto {
+            Button("Review Automatic Maintenance…", action: showDashboard)
+        } else if let status = model.progress ?? model.problem {
+            Text(status)
+        }
         if let next = model.nextCheck, !model.busy {
             Text("\(model.problem == nil || (!model.automatic && model.state != nil) ? "Backup check" : "Retry") \(next.formatted(date: .abbreviated, time: .shortened))")
         }
         Divider()
-        Button("Show Aerial Queue") {
-            openWindow(id: "queue")
+        Button("Refresh Queue", systemImage: "arrow.clockwise") { model.run(.refresh) }
+            .keyboardShortcut("r").disabled(model.busy || model.confirmAuto)
+        if let s = model.state, !model.automatic, !s.plan.missing.isEmpty {
+            Button("Download Missing Videos (\(s.plan.missing.count))", systemImage: "arrow.down.circle") {
+                model.run(.fill)
+            }.disabled(model.busy || model.confirmAuto)
+        } else if model.state == nil && !model.busy {
+            Button("Open Wallpaper Settings…", action: openWallpaperSettings)
+        }
+        Toggle("Maintain Automatically", isOn: Binding(get: { model.automatic }, set: { enabled in
+            if enabled { showDashboard() }
+            model.requestAutomatic(enabled)
+        }))
+        .disabled(model.busy || model.confirmAuto || (!model.automatic && model.state == nil))
+        Divider()
+        LoginControl(login: login)
+        Button("Show Aerial Queue…", action: showDashboard).keyboardShortcut(",")
+        Button("About Aerial Queue") {
+            NSApp.orderFrontStandardAboutPanel(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
         Button("Quit Aerial Queue") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -95,6 +163,7 @@ struct Dashboard: View {
                 }
                 .onChange(of: model.busy) { cleanupRequest = nil }
                 .onChange(of: model.cleanup) { cleanupRequest = nil }
+                .onChange(of: model.confirmAuto) { cleanupRequest = nil }
                 .onDisappear { cleanupRequest = nil }
             } else {
                 if model.busy {
@@ -107,7 +176,8 @@ struct Dashboard: View {
                         Text("Use Shuffle All on all Spaces with the Automatic screen saver and Every 12 Hours or Continuously.")
                             .frame(maxWidth: 430)
                     } actions: {
-                        Button("Refresh") { model.run(.refresh) }
+                        Button("Open Wallpaper Settings…", action: openWallpaperSettings)
+                        Button("Check Again") { model.run(.refresh) }
                         if model.count != 14 { Button("Reset to 14") { model.setCount(14) } }
                     }
                 }
@@ -183,7 +253,7 @@ struct Dashboard: View {
             VStack(alignment: .leading, spacing: 9) {
                 Toggle(isOn: Binding(get: { model.automatic }, set: { enabled in
                     cleanupRequest = nil
-                    if enabled { model.confirmAuto = true } else { model.setAuto(false) }
+                    model.requestAutomatic(enabled)
                 })) {
                     Text("Maintain automatically").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                 }.toggleStyle(.switch)

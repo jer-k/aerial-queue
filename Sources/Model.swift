@@ -8,6 +8,7 @@ final class Model: ObservableObject {
     @Published private(set) var cleanup = Cleanup.trash
     @Published private(set) var automatic = false
     @Published var progress: String?
+    @Published private(set) var downloading = false
     @Published var problem: String?
     @Published var note: String?
     @Published var confirmAuto = false { didSet { resumePendingCheck() } }
@@ -42,6 +43,10 @@ final class Model: ObservableObject {
         }
         checkPending = false
         run(.refresh, quiet: true)
+    }
+
+    func returnedFromSettings() {
+        if state == nil { monitor?.settingsDidClose() }
     }
 
     private func resumePendingCheck() {
@@ -107,6 +112,22 @@ final class Model: ObservableObject {
         if automatic { setAuto(false) }
     }
     var busy: Bool { progress != nil }
+    var needsAttention: Bool { problem != nil || confirmAuto }
+    var menuSymbol: String {
+        if downloading { return "arrow.down.circle" }
+        if needsAttention { return "exclamationmark.triangle" }
+        return automatic ? "mountain.2.fill" : "mountain.2"
+    }
+
+    func requestAutomatic(_ enabled: Bool) {
+        guard !busy, !confirmAuto else { return }
+        if enabled {
+            if state != nil && !automatic { confirmAuto = true }
+        } else {
+            setAuto(false)
+        }
+    }
+
     func run(_ action: Action, quiet: Bool = false) {
         guard task == nil else { return }
         if case .trim = action, automatic { return }
@@ -115,6 +136,7 @@ final class Model: ObservableObject {
         task = Task {
             defer {
                 task = nil
+                downloading = false
                 progress = nil
                 if needsConfirmation, state != nil, problem == nil {
                     needsConfirmation = false
@@ -136,7 +158,9 @@ final class Model: ObservableObject {
                     note = method.summary(reviewed.extras.count)
                 case .fill, .refresh:
                     let added = current.plan.missing.count
+                    downloading = added > 0
                     current = try await cache.fill(current, progress: update)
+                    downloading = false
                     if added > 0 { note = "Filled \(added) missing spots in the queue." }
                     if automatic, current.canTrim {
                         let removing = current.extras.count

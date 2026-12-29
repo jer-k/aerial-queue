@@ -61,5 +61,12 @@ func monitorTests() async throws {
     try await waitFor(6)
     try Data([1,2,3]).write(to: wal)
     try await waitFor(7)
-    print("Passed file notifications, write coalescing, WAL recreation and settings replacement.")
+    // Returning from Settings retries even without a file change.
+    monitor.settingsDidClose()
+    monitor.settingsDidClose()
+    try await waitFor(8)
+    monitor.settingsDidClose()
+    try Data([3]).write(to: paths.settings, options: .atomic)
+    try await waitFor(9)
+    print("Passed file notifications, write coalescing, WAL recreation and Settings recovery.")
 }

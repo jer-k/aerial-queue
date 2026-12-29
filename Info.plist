@@ -9,6 +9,7 @@
 <key>CFBundleVersion</key><string>9</string>
 <key>CFBundleShortVersionString</key><string>0.6.1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>

@@ -61,6 +61,7 @@ final class ShuffleMonitor {
     private var watches: [Watch] = []
     private var versions: [MovieFile?] = []
     private var pending: Task<Void, Never>?
+    private var forceCheck = false
     private let settle: Duration
     private let onChange: @MainActor () -> Void
 
@@ -81,6 +82,13 @@ final class ShuffleMonitor {
         }
     }
 
+    // Leaving Settings can resolve a permission or setup issue without
+    // touching a watched file. Coalesce this with any pending file events.
+    func settingsDidClose() {
+        forceCheck = true
+        notified()
+    }
+
     private func notified() {
         pending?.cancel()
         pending = Task { [weak self, settle] in
@@ -88,7 +96,8 @@ final class ShuffleMonitor {
             guard let self else { return }
             self.attach()
             let updated = self.files.map { try? MovieFile($0) }
-            guard self.versions != updated else { return }
+            guard self.forceCheck || self.versions != updated else { return }
+            self.forceCheck = false
             self.versions = updated
             self.onChange()
         }

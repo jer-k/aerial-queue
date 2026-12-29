@@ -17,12 +17,12 @@ Aerial Queue gives you a simple rule: **keep the next _N_ videos, and nothing el
 - Read the shuffle order macOS has already picked, so it knows which videos are coming up next.
 - Download upcoming videos ahead of time, straight from Apple's own catalog.
 - Optionally remove downloaded Aerials that aren't in your queue, either by moving them to the Trash or deleting them outright.
-- Sit quietly in your menu bar (look for the ⛰ mountain icon) and react when the wallpaper changes.
+- Run from the menu bar and react when the wallpaper changes, even with the window closed.
 
 **It doesn't:**
 
 - Change your wallpaper, the shuffle order, or any wallpaper settings. macOS stays fully in charge of what plays and when.
-- Install a background service or login item. When you quit the app, it stops completely.
+- Install a background service. Launch at Login is optional and off by default. When you quit the app, it stops completely.
 - Delete anything until you explicitly turn that on.
 
 ## Getting started
@@ -34,6 +34,8 @@ Open **System Settings → Wallpaper** and choose:
 - **Shuffle All Aerials**, applied to all Spaces and all displays
 - The matching **Automatic** screen saver
 - A shuffle interval of **Every 12 Hours** or **Continuously** (these are the two the app currently understands)
+
+If the app says **Aerials unavailable**, click **Open Wallpaper Settings**. Aerial Queue checks again a few seconds after you leave System Settings. You can also click **Check Again**.
 
 ### 2. Pick how many videos to keep
 
@@ -67,9 +69,19 @@ Either way, macOS may download a removed video again later if it comes back arou
 - Cleanup waits until the queue is fully downloaded.
 - Changing the video count or removal method turns automatic mode back off, so you always re-confirm.
 
-### That's it
+## Using the menu bar
 
-Close the window and the app keeps running from the ⛰ menu bar icon. From there you can see when the next check is scheduled, refresh, reopen the window, or quit.
+Close the window and Aerial Queue keeps running. By default it stays out of the Dock and the Command-Tab switcher. To reopen the dashboard, choose **Show Aerial Queue** from the menu bar or open the app again from Spotlight or Finder.
+
+The mountain icon is outlined in manual mode and filled when automatic maintenance is on. A down arrow means a download is in progress. A warning triangle means something needs your attention.
+
+Click the icon to see the current Aerial, queue, disk usage, and next check. You can refresh, download missing videos in manual mode, or turn automatic maintenance off. Turning it on opens the dashboard for confirmation.
+
+Click the gear in the dashboard to change these settings.
+
+- **Launch at Login** starts Aerial Queue quietly the next time you log in. If macOS asks for approval, click **Approve in Login Items**. This setting is independent of automatic maintenance.
+- **Show in Menu Bar** lets you hide the icon. It temporarily returns for errors and pending confirmations. You can always reopen the app from Spotlight or Finder and use the gear to restore the icon or quit.
+- **Show in Dock** adds Aerial Queue to the Dock and the Command-Tab switcher. You can change it independently of the menu bar icon.
 
 ## A note on disk space
 

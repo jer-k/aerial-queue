@@ -1,4 +1,5 @@
 import Foundation
+import Carbon.HIToolbox
 // Standalone runner for the Command Line Tools, which omit XCTest and Swift Testing.
 private func expect(_ value: @autoclosure () throws -> Bool, line: UInt = #line) throws {
     guard try value() else { throw Stop("Failed expectation at line \(line)") }
@@ -160,11 +161,16 @@ private func automaticMaintenance() async throws {
     try expect(!model.automatic && !model.confirmAuto && model.state?.extras.count == 98)
 
     // The same action as the destructive button starts the first cleanup.
-    model.confirmAuto = true
+    try expect(model.menuSymbol == "mountain.2" && !model.needsAttention)
+    model.requestAutomatic(true)
+    try expect(model.confirmAuto && !model.automatic && model.needsAttention)
+    try expect(model.menuSymbol == "exclamationmark.triangle")
+    try expect(!prefs.bool(forKey: "auto") && model.state?.extras.count == 98)
     model.setAuto(true)
     model.confirmAuto = false
     try await finish(model)
     try expect(model.automatic && model.state?.extras.isEmpty == true)
+    try expect(model.menuSymbol == "mountain.2.fill" && !model.needsAttention)
     try expect(Set(try f.snapshot(39, count: 14).files.keys) == Set(f.ids[39...52]))
 
     // A later rotation includes a newly cached extra that never entered the queue.
@@ -187,14 +193,56 @@ private func automaticMaintenance() async throws {
     try await finish(end)
     try expect(!end.automatic && end.state?.files.count == 15)
     try expect(!prefs.bool(forKey: "auto") && prefs.object(forKey: "approvedQueueCount") == nil)
+    resumed.requestAutomatic(false)
+    try expect(!resumed.automatic && resumed.menuSymbol == "mountain.2")
     print("Automatic cleanup passed. Upgrade, cancel, confirm, restart, refresh and end of shuffle verified.")
+}
+
+@MainActor
+private func setupRecovery() async throws {
+    let f = Fixture(size: 18)
+    try f.prepare()
+    defer { f.clean() }
+    let domain = "QueueTests." + UUID().uuidString
+    let prefs = UserDefaults(suiteName: domain)!
+    defer { prefs.removePersistentDomain(forName: domain) }
+    let ready = f.root.appendingPathComponent("ready")
+    let model = Model(cache: VideoCache(paths: f.paths) { _, count in
+        guard FileManager.default.fileExists(atPath: ready.path) else { throw Stop("Setup required") }
+        return try f.snapshot(count: count)
+    }, prefs: prefs)
+    let deadline = ContinuousClock.now + .seconds(8)
+    while model.busy && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    try expect(model.state == nil && model.needsAttention && model.menuSymbol == "exclamationmark.triangle")
+    model.requestAutomatic(true)
+    try expect(!model.confirmAuto && !model.automatic)
+
+    // No watched file changes. The first scheduled retry is still 15 seconds away.
+    try Data([1]).write(to: ready)
+    model.returnedFromSettings()
+    while model.state == nil && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    try expect(model.state != nil && !model.needsAttention && model.menuSymbol == "mountain.2")
+    print("Passed recovery from unavailable Aerials after leaving System Settings.")
+}
+
+@MainActor
+private func launchTests() throws {
+    let event = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: kAEOpenApplication,
+                                       targetDescriptor: nil, returnID: -1, transactionID: 0)
+    try expect(!AppDelegate.isLoginLaunch(nil))
+    try expect(!AppDelegate.isLoginLaunch(event))
+    event.setParam(NSAppleEventDescriptor(enumCode: keyAELaunchedAsLogInItem), forKeyword: keyAEPropData)
+    try expect(AppDelegate.isLoginLaunch(event))
+    print("Passed manual and login launch detection.")
 }
 
 @main
 struct Tests {
     static func main() async throws {
+        try launchTests()
         try scheduleTests()
         try await monitorTests()
+        try await setupRecovery()
         try testPreview()
         try rehearsal(.trash)
         try rehearsal(.permanent)
